@@ -1,17 +1,117 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="__REPLAY_THEME__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>F1 session replay</title>
 <style>
-:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e9eef6;background:#0e1117;font-size:13px}
-*{box-sizing:border-box}body{margin:0;padding:1px}button,select,input{font:inherit}button,select{background:#1c2636;color:#edf3fc;border:1px solid #344359;border-radius:7px;padding:8px 11px;cursor:pointer}button:hover,select:hover{border-color:#91a8c9}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #7dd8ec;outline-offset:3px}button[aria-pressed=true]{background:#283852;border-color:#7798c5}button:disabled{opacity:.45;cursor:default}
-.top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 12px}.title{font-weight:700;font-size:17px;margin:0 0 4px}.muted{color:#a6b4c8;font-size:12px}.clock{text-align:right;font-variant-numeric:tabular-nums}.clock strong{font-size:23px;letter-spacing:1px}.clock span{display:block;margin-top:3px;color:#a6b4c8}
-.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(330px,1fr);gap:14px}.map{background:radial-gradient(ellipse at center,#172131,#101720 75%);border:1px solid #29364a;border-radius:12px;position:relative;overflow:hidden;min-width:0;height:570px}canvas{display:block;width:100%;height:100%}.map-caption{position:absolute;left:16px;top:13px;pointer-events:none;color:#acb9cd;font-size:11px}.map-flags{position:absolute;bottom:13px;left:14px;right:14px;background:#0c121de6;border-radius:6px;padding:8px 10px;min-height:30px;color:#c3cfdf;font-size:11px}.map-empty{position:absolute;top:44%;left:12%;right:12%;text-align:center;color:#a6b4c8;pointer-events:none}
-.board{border:1px solid #29364a;border-radius:12px;overflow:hidden;background:#111925;min-width:0}.board-top{padding:12px;background:#151e2c}.board-title{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:10px}.board-title strong{font-size:15px}.board-controls{display:flex;gap:6px;flex-wrap:wrap}.board-controls select{flex:1;min-width:140px;font-size:11px;padding:7px}.board-controls button{font-size:11px;padding:7px 9px}.segment-controls{margin-top:9px}.segment-controls label{display:flex;align-items:center;gap:8px;font-size:11px;color:#b6c4d8}.segment-controls select{flex:1;padding:7px;font-size:11px}.timing-note{font-size:10px;color:#a6b4c8;margin-top:8px;line-height:1.5}.list th.active-segment,.list td.active-segment{background:#24334b;color:#f5f8ff}.list{max-height:456px;overflow:auto}.list table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.list th{position:sticky;top:0;background:#182234;color:#a8b6cc;font-size:10px;text-transform:uppercase;letter-spacing:.6px;text-align:right;padding:8px 5px;z-index:1}.list th:nth-child(2){text-align:left}.list th:first-child{width:30px;text-align:center}.list td{padding:8px 5px;border-top:1px solid #263246;text-align:right;font-size:11px;white-space:nowrap}.list td:first-child{text-align:center;color:#9cafc8}.list td:nth-child(2){text-align:left}.driver-button{padding:0 0 0 6px;border:0;border-left:3px solid var(--team);border-radius:0;background:transparent;font-weight:750;letter-spacing:.5px;min-width:48px;text-align:left}.driver-button:hover{color:#fff;background:transparent}.list tr.selected{background:#22314a}.list tr.filtered{opacity:.48}.tyre{display:inline-grid;place-items:center;width:19px;height:19px;font-weight:800;border:1px solid currentColor;border-radius:50%;margin-right:4px}.age{color:#acbdd4;font-size:10px}.coverage{font-size:10px;color:#9aabc2;padding:9px 12px;border-top:1px solid #29364a;line-height:1.5}
-.transport{background:#151e2c;border:1px solid #29364a;border-radius:11px;margin-top:13px;padding:13px 15px}.timeline{display:flex;align-items:center;gap:12px;font-variant-numeric:tabular-nums}.timeline input{width:100%;accent-color:#ff5363;cursor:pointer}.timeline span{color:#adbad0;min-width:40px;font-size:11px}.transport-buttons{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:12px}.transport-buttons .primary{background:#ed4659;border-color:#ed4659;color:white;font-weight:700;min-width:85px}.transport-buttons label{margin-left:auto;display:flex;align-items:center;gap:7px;color:#b6c4d8;font-size:11px}.transport-buttons select{padding:7px}.transport-buttons .secondary-label{margin-left:10px;color:#a9b7cc;font-size:11px}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin-top:13px}.driver-card{border:1px solid #29364a;border-top:3px solid var(--team);border-radius:9px;background:#131c2a;padding:12px;min-width:0}.card-name{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:10px}.card-name strong{font-size:16px}.card-name span{font-size:10px;color:#acbdd4}.values{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.values label{display:block;font-size:9px;color:#9cadc6;letter-spacing:.4px;text-transform:uppercase}.values strong{display:block;font-size:17px;font-variant-numeric:tabular-nums;margin-top:3px}.values small{font-size:9px;font-weight:400}.pedals{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:13px}.pedals label{font-size:9px;color:#9cadc6;text-transform:uppercase}.meter{height:5px;background:#273247;border-radius:4px;overflow:hidden;margin-top:5px}.meter i{display:block;height:100%;background:#32d8b2;transition:width .1s}.meter.brake i{background:#ff626b}.note{margin:12px 0 0;color:#9aacc5;font-size:11px;line-height:1.6}.help{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#98abc4;font-size:11px;margin-top:10px}.help label{display:flex;gap:6px;align-items:center;cursor:pointer}.error{padding:20px;border:1px solid #ed4659;border-radius:8px;color:#ffb9c0}
-@media(max-width:800px){.layout{grid-template-columns:1fr}.map{height:430px}.list{max-height:370px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.driver-card:last-child:nth-child(odd){grid-column:1 / -1}.top{padding-top:3px}.clock strong{font-size:20px}.transport-buttons label{margin-left:0}.map-caption{max-width:75%}}@media(max-width:430px){.map{height:350px}.cards{grid-template-columns:1fr}.driver-card:last-child:nth-child(odd){grid-column:auto}.secondary-label{display:none}.title{font-size:15px}}
+@font-face {
+  font-family:"DM Sans";src:url(data:font/woff2;base64,__REPLAY_FONT__) format("woff2");
+  font-style:normal;font-weight:100 1000;font-display:swap
+}
+:root {
+  color-scheme:dark;--paper:#070911;--ink:#f6f7ff;--muted:#acb4c9;--line:#282d40;
+  --blue:#8cafff;--tint:#101423;--active:#192644;--orange:#ff9055;
+  --mono:"SFMono-Regular",Menlo,Consolas,monospace;
+  font:400 14px/1.45 "DM Sans","Helvetica Neue",Arial,sans-serif;
+  letter-spacing:-.012em;font-variant-numeric:tabular-nums;color:var(--ink);background:var(--paper)
+}
+:root[data-theme="light"] {
+  color-scheme:light;--paper:#fff;--ink:#0a0c15;--muted:#52596a;--line:#dce0ea;
+  --blue:#244aff;--tint:#f2f5fc;--active:#e3eaff;--orange:#b43d05
+}
+*{box-sizing:border-box}
+body{margin:0;padding:2px}
+button,select,input{font:inherit;accent-color:var(--blue);cursor:pointer}
+button,select{color:inherit;border:1px solid var(--line);font-size:13px;font-weight:550;padding:8px 13px;min-height:38px}
+select{background:var(--tint);border-radius:8px;max-width:100%}
+button{background:var(--paper);border-radius:40px}
+button:hover,select:hover{border-color:var(--blue)}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+.top,.board-title,.card-name,.help{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top{flex-wrap:wrap;margin-bottom:20px;padding-top:12px;border-top:1px solid var(--line)}
+.title,.clock strong{margin:0;font:600 clamp(21px,2.4vw,36px)/1.12 "DM Sans","Helvetica Neue",Arial,sans-serif;letter-spacing:-.05em}
+.title::after{content:".";color:#ff601d}
+.muted,.clock span,.timing-note,.coverage,.note,.help,.transport-buttons label,.secondary-label{color:var(--muted);font-size:13px}
+.clock{text-align:right}
+.clock strong{color:var(--blue)}
+.clock span{display:block}
+.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(355px,1fr);gap:18px clamp(16px,2.2vw,34px)}
+.map{position:relative;min-width:0;height:clamp(390px,39vw,580px);background:var(--tint)}
+canvas{display:block;width:100%;height:100%}
+.map-caption,.map-flags,.map-empty{position:absolute;left:14px;right:14px;pointer-events:none}
+.map-caption{top:12px;color:var(--muted);font-size:12px}
+.map-flags{bottom:12px;background:var(--paper);padding:7px 10px;font-size:12px;max-height:24%;overflow:auto;pointer-events:auto}
+.map-empty{top:44%;text-align:center;color:var(--muted);background:var(--tint)}
+.timeline,.transport-buttons,.board-controls,.segment-controls label,.help label,.transport-buttons label{display:flex;align-items:center;gap:8px}
+.timeline input{min-width:0;flex:1}
+.timeline span,.list th,.values label,.pedals label{font:500 11px/1.4 var(--mono);letter-spacing:.035em;text-transform:uppercase;color:var(--muted)}
+.transport-buttons{flex-wrap:wrap;margin-top:12px}
+.transport-buttons .primary{background:var(--ink);border-color:var(--ink);color:var(--paper);min-width:84px;font-weight:600}
+.transport-buttons .primary:hover{color:var(--paper);border-color:var(--blue);background:var(--blue)}
+.transport-buttons label{margin-left:auto}
+.transport-buttons select{padding-inline:7px}
+.secondary-label{font-size:12px}
+.board{grid-column:2;grid-row:1/3;min-width:0;display:flex;flex-direction:column;min-height:0}
+@media(min-width:801px){.board{contain:size;overflow:auto}}
+.board-title{margin-bottom:10px;flex-wrap:wrap}
+.board-title strong,.card-name strong{font-size:20px;font-weight:600;letter-spacing:-.04em}
+.board-controls{flex-wrap:wrap}
+.board-controls select{flex:1;min-width:145px}
+.board-controls button[aria-pressed=true]{color:var(--blue);border-color:var(--blue)}
+.segment-controls{margin-top:8px}
+.segment-controls label{color:var(--muted);font-size:13px}
+.segment-controls select{flex:1}
+.timing-note,.coverage{font-size:12px;margin-top:10px}
+.list{flex:1 1 0;min-height:0;overflow:auto;scrollbar-color:var(--line) transparent;scrollbar-width:thin;margin-top:12px}
+.list table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.list th,.list td{text-align:right;padding:8px 4px;white-space:nowrap}
+.list th{position:sticky;top:0;background:var(--tint);z-index:1}
+.list td{border-bottom:1px solid var(--line);font-size:12px}
+.list :is(th,td):first-child{width:32px;text-align:center;color:var(--muted)}
+.list :is(th,td):nth-child(2){text-align:left}
+.list tr.selected{background:var(--tint)}
+.list tr.filtered{opacity:.6}
+.list .active-segment{color:var(--blue);background:var(--active);font-weight:600}
+.driver-button{padding:0 3px 0 7px;border:0;border-left:3px solid var(--team);border-radius:0;background:transparent;font-weight:700;min-height:22px;text-align:left}
+.driver-button:hover,.driver-button[aria-pressed=true]{color:var(--blue)}
+.driver-button:hover{border-color:var(--team)}
+.tyre{display:inline-grid;place-items:center;width:22px;height:22px;font-weight:800;border:2px solid #131725;border-radius:50%;margin-right:4px;background:#131725;box-shadow:inset 0 0 0 1px currentColor}
+.age{color:var(--muted);font-size:11px}
+.coverage{border-top:1px solid var(--line);padding-top:10px}
+.help{margin:22px 0 14px;gap:8px;flex-wrap:wrap}
+.help label{cursor:pointer}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:22px}
+.driver-card{border-top:3px solid var(--team);padding-top:14px;min-width:0}
+.card-name{margin-bottom:12px}
+.card-name span{font-size:13px;color:var(--muted)}
+.values,.pedals{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.values label,.pedals label{display:block;font-size:10px}
+.values strong{display:block;font-size:21px;font-weight:600;letter-spacing:-.04em}
+.values small{font-size:11px;font-weight:400;letter-spacing:0}
+.pedals{grid-template-columns:1fr 1fr;margin:12px 0}
+.meter{height:5px;background:var(--line);overflow:hidden;margin-top:6px}
+.meter i{display:block;height:100%;background:var(--blue)}
+.meter.brake i{background:var(--orange)}
+.note{margin:18px 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.error{border-left:3px solid var(--orange);padding-left:14px}
+@media(max-width:1160px){.secondary-label{display:none}}
+@media(max-width:800px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .board{grid-column:auto;grid-row:auto;margin-top:10px}
+  .map{height:clamp(325px,72vw,460px)}
+  .list{flex:auto;max-height:370px}
+  .clock{text-align:left}
+}
+@media(max-width:430px){
+  .transport-buttons{gap:6px}
+  .transport-buttons button{padding-inline:10px}
+  .transport-buttons label{margin-left:0}
+  .list :is(th,td){padding-inline:3px;font-size:11px}
+  .title{font-size:20px}
+  .clock strong{font-size:24px}
+}
 </style>
 </head>
 <body>
@@ -19,9 +119,9 @@
  <div class="top"><div><p class="title" id="sessionTitle">Session replay</p><div class="muted" id="sessionDetail"></div></div><div class="clock"><strong id="clock">00:00</strong><span id="lapLabel">Recorded session</span></div></div>
  <div class="layout">
   <section class="map" aria-label="Recorded car positions"><canvas id="track" aria-label="Circuit and driver positions" role="img"></canvas><span class="map-caption" id="mapCaption">Recorded positions · interpolated playback</span><div class="map-empty" id="mapEmpty" hidden>No recorded car positions at this time</div><div class="map-flags" id="raceMessage" aria-live="off">Session ready</div></section>
+  <section class="transport" aria-label="Playback controls"><div class="timeline"><span id="elapsed">00:00</span><input id="seek" type="range" min="0" value="0" step="0.1" aria-label="Replay timeline"><span id="duration">00:00</span></div><div class="transport-buttons"><button class="primary" id="play" aria-label="Play replay">Play</button><button id="restart">Restart</button><button id="back" aria-label="Back 10 seconds">↶ 10s</button><button id="forward" aria-label="Forward 10 seconds">10s ↷</button><span class="secondary-label">Space to pause · arrow keys to seek</span><label>Speed <select id="speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8" selected>8×</option><option value="16">16×</option><option value="32">32×</option><option value="64">64×</option></select></label></div></section>
   <section class="board" aria-label="Timing tower"><div class="board-top"><div class="board-title"><strong id="boardTitle">Timing tower</strong><span class="muted" id="driverCount"></span></div><div class="board-controls"><select id="gapMode" aria-label="Gap display"><option value="interval">Gap ahead and behind</option><option value="leader">Gap to leader</option></select><button id="strategy" aria-pressed="false">Show pit stops</button></div><div class="segment-controls" id="segmentControls" hidden><label>Qualifying part <select id="sessionSegment" aria-label="Qualifying part"><option value="all">All qualifying</option></select></label></div><div class="timing-note" id="timingNote" hidden></div></div><div class="list"><table aria-label="Driver timing"><thead><tr><th id="positionHeading">Pos</th><th>Driver</th><th id="gapHeading">Ahead</th><th id="backHeading">Behind</th><th id="thirdTimingHeading" hidden>Q3</th><th id="strategyHeading">Tyre · age</th></tr></thead><tbody id="leaderboard"></tbody></table></div><div class="coverage" id="coverage"></div></section>
  </div>
- <section class="transport" aria-label="Playback controls"><div class="timeline"><span id="elapsed">00:00</span><input id="seek" type="range" min="0" value="0" step="0.1" aria-label="Replay timeline"><span id="duration">00:00</span></div><div class="transport-buttons"><button class="primary" id="play" aria-label="Play replay">Play</button><button id="restart">Restart</button><button id="back" aria-label="Back 10 seconds">↶ 10s</button><button id="forward" aria-label="Forward 10 seconds">10s ↷</button><span class="secondary-label">Space to pause · arrow keys to seek</span><label>Speed <select id="speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8" selected>8×</option><option value="16">16×</option><option value="32">32×</option><option value="64">64×</option></select></label></div></section>
  <div class="help"><span>Select drivers in the timing tower to compare up to three telemetry cards.</span><label><input type="checkbox" id="labels" checked> Driver labels</label></div>
  <section class="cards" id="cards" aria-label="Selected driver telemetry"></section>
  <p class="note" id="sourceNote"></p>

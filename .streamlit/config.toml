@@ -1,11 +1,43 @@
-[theme]
-base = "dark"
-primaryColor = "#ff4757"
-backgroundColor = "#0c1018"
-secondaryBackgroundColor = "#151c29"
-textColor = "#edf1f7"
-font = "sans serif"
 [server]
 headless = true
 [browser]
 gatherUsageStats = false
+[client]
+toolbarMode = "viewer"
+
+[theme]
+font = "sans-serif"
+headingFont = "sans-serif"
+baseRadius = "0.5rem"
+buttonRadius = "full"
+showWidgetBorder = true
+
+[theme.light]
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f2f5fc"
+textColor = "#0a0c15"
+primaryColor = "#244aff"
+linkColor = "#244aff"
+borderColor = "#dce0ea"
+dataframeHeaderBackgroundColor = "#f2f5fc"
+chartCategoricalColors = ["#244aff", "#d24a08", "#7644cd", "#14796c", "#935270"]
+
+[theme.light.sidebar]
+backgroundColor = "#f7f8fc"
+secondaryBackgroundColor = "#ffffff"
+borderColor = "#dce0ea"
+
+[theme.dark]
+backgroundColor = "#070911"
+secondaryBackgroundColor = "#101423"
+textColor = "#f6f7ff"
+primaryColor = "#8cafff"
+linkColor = "#8cafff"
+borderColor = "#282d40"
+dataframeHeaderBackgroundColor = "#101423"
+chartCategoricalColors = ["#8cafff", "#ff9055", "#caa1ff", "#63cebb", "#ffacd9"]
+
+[theme.dark.sidebar]
+backgroundColor = "#0b0e18"
+secondaryBackgroundColor = "#131829"
+borderColor = "#282d40"

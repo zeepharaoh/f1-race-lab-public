@@ -32,6 +32,10 @@
       && !stageBounds.has(bounds.segment)) stageBounds.set(bounds.segment, bounds);
   }
   const canvas = el('track'), ctx = canvas.getContext('2d');
+  const light = document.documentElement?.dataset.theme === 'light';
+  const circuit = light
+    ? {edge:'#8ca4e5', surface:'#fff', centre:'#8295ce', ink:'#0a0c15', halo:'#f2f5fc', focus:'#244aff'}
+    : {edge:'#455884', surface:'#101423', centre:'#647cac', ink:'#f6f7ff', halo:'#101423', focus:'#8cafff'};
   let width = 600, height = 570;
   const fmt = (value, digits = 0) => finite(value) ? value.toFixed(digits) : 'N/A';
   function clock(seconds) {
@@ -78,7 +82,7 @@
     if (className) node.className = className;
     return node;
   }
-  function color(driver) { return /^#[0-9a-f]{6}$/i.test(driver.color) ? driver.color : '#b8c7db'; }
+  function color(driver) { return /^#[0-9a-f]{6}$/i.test(driver.color) ? driver.color : circuit.centre; }
   function tyre(compound) {
     const name = String(compound || 'UNKNOWN').toUpperCase();
     const values = {SOFT:['S','#ff5d6b'],MEDIUM:['M','#ffe171'],HARD:['H','#edf3f8'],INTERMEDIATE:['I','#50e7a0'],WET:['W','#6bb7ff']};
@@ -173,11 +177,11 @@
     ctx.clearRect(0,0,width,height);
     ctx.lineJoin='round'; ctx.lineCap='round';
     if(trackX.length){
-      path();ctx.strokeStyle='#526074';ctx.lineWidth=14;ctx.stroke();
-      path();ctx.strokeStyle='#111925';ctx.lineWidth=8;ctx.stroke();
-      path();ctx.strokeStyle='#6d7d91';ctx.lineWidth=1;ctx.stroke();
+      path();ctx.strokeStyle=circuit.edge;ctx.lineWidth=14;ctx.stroke();
+      path();ctx.strokeStyle=circuit.surface;ctx.lineWidth=8;ctx.stroke();
+      path();ctx.strokeStyle=circuit.centre;ctx.lineWidth=1;ctx.stroke();
       const start = xy(trackX[0],trackY[0]);
-      ctx.fillStyle='#edf3f8';ctx.fillRect(start[0]-3,start[1]-5,6,10);
+      ctx.fillStyle='#ff601d';ctx.fillRect(start[0]-3,start[1]-5,6,10);
     }
     let seen=0;
     const next=Math.min(index+1,times.length-1);
@@ -193,10 +197,10 @@
       const p=xy(x,y),chosen=selected.includes(driver.code);
       seen++;
       ctx.beginPath();ctx.arc(...p,chosen?7:5,0,Math.PI*2);
-      ctx.fillStyle=color(driver);ctx.fill();ctx.strokeStyle=chosen?'#fff':'#102030';ctx.lineWidth=chosen?2:1.5;ctx.stroke();
+      ctx.fillStyle=color(driver);ctx.fill();ctx.strokeStyle=chosen?circuit.ink:circuit.halo;ctx.lineWidth=chosen?2:1.5;ctx.stroke();
       if(showLabels||chosen){
-        ctx.font=(chosen?'700 ':'500 ')+'10px system-ui';ctx.lineWidth=3;ctx.strokeStyle='#0c121f';
-        ctx.strokeText(driver.code,p[0]+10,p[1]-8);ctx.fillStyle=chosen?'#fff':color(driver);ctx.fillText(driver.code,p[0]+10,p[1]-8);
+        ctx.font=(chosen?'750 ':'600 ')+'11px "DM Sans", sans-serif';ctx.lineWidth=4;ctx.strokeStyle=circuit.halo;
+        ctx.strokeText(driver.code,p[0]+10,p[1]-8);ctx.fillStyle=chosen?circuit.focus:circuit.ink;ctx.fillText(driver.code,p[0]+10,p[1]-8);
       }
     });
     el('mapEmpty').hidden=seen>0;
@@ -218,7 +222,7 @@
       });card.append(pedals);
       const drs=sample(car,'drs',index),compound=sample(car,'compound',index),age=sample(car,'age',index);
       const detail=text('div',[compound||'Tyre N/A',finite(age)?Math.round(age)+' laps':'Age N/A',finite(drs)?'DRS '+([10,12,14].includes(drs)?'on':'off'):'DRS N/A'].join(' · '),'muted');
-      detail.style.marginTop='10px';detail.style.fontSize='10px';card.append(detail);el('cards').append(card);
+      card.append(detail);el('cards').append(card);
     });
   }
   function renderUi(index) {
@@ -294,6 +298,7 @@
     if(event.code==='ArrowRight'){event.preventDefault();seek(current+10);}
   });
   new ResizeObserver(resize).observe(canvas);
+  document.fonts?.ready.then(()=>draw(sampleIndex(current)));
   document.addEventListener('visibilitychange',()=>{previous=null;});
   function animate(now){
     if(playing&&!document.hidden){

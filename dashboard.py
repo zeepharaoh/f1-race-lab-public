@@ -5,17 +5,15 @@ import sys
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+import portfolio_studio as studio
 from data import ROOT, COLORS, load_season, cumulative_points
 from weekend import load_weekend_schedule, eligible_sessions, load_session_analysis
 
 HOSTED = bool(globals().get('HOSTED', False))
 
 st.set_page_config(page_title='F1 Race Lab', page_icon='🏁', layout='wide')
-st.markdown('''<style>
-.block-container {padding-top:2rem; max-width:1550px;}
-h1 {letter-spacing:-1.5px;} [data-testid="stMetric"] {background:#151c29;padding:18px;border-radius:12px;border:1px solid #273145;}
-[data-testid="stSidebar"] {border-right:1px solid #273145;}
-</style>''', unsafe_allow_html=True)
+studio.render_header()
+
 
 @st.cache_data(ttl=900, show_spinner='Checking published 2026 results…')
 def season_data(_refresh=False):
@@ -47,15 +45,68 @@ def hosted_refresh_gate():
 
 
 def chart(fig, key):
-    fig.update_layout(template='plotly_dark', paper_bgcolor='rgba(0,0,0,0)',
-                      plot_bgcolor='rgba(0,0,0,0)', font=dict(size=12),
-                      margin=dict(l=5, r=5, t=35, b=5), legend_title_text='',
-                      legend=dict(orientation='h', y=-0.25, x=0))
-    if key in ('constructor-points','driver-points','race-points','race-gains','session-points','session-practice-gap','session-practice-laps'):
-        fig.update_layout(showlegend=False)
-    fig.update_xaxes(title_text={'round':'Race round','code':'Driver','points':'Points','positions_gained':'Positions gained'}.get(fig.layout.xaxis.title.text, fig.layout.xaxis.title.text))
-    fig.update_yaxes(title_text={'team':'Constructor','driver':'Driver','code':'Driver','points':'Points'}.get(fig.layout.yaxis.title.text, fig.layout.yaxis.title.text))
-    st.plotly_chart(fig, width='stretch', key=key)
+    dark = studio.current_theme() == 'dark'
+    paper = '#070911' if dark else '#ffffff'
+    ink = '#f6f7ff' if dark else '#0a0c15'
+    muted = '#acb4c9' if dark else '#52596a'
+    rule = '#282d40' if dark else '#dce0ea'
+    palette = (['#8cafff', '#ff9055', '#caa1ff', '#64d4b8', '#ff8eac', '#d2db79'] if dark else
+               ['#244aff', '#d24a08', '#7845cf', '#037c6a', '#b82c62', '#777319'])
+    font = 'DM Sans, Helvetica Neue, Arial, sans-serif'
+    team_chart = key in ('constructor-points', 'driver-points', 'race-points', 'race-gains',
+                         'session-points', 'session-practice-gap', 'session-practice-laps')
+    # Preserve constructor colours. Timing comparisons use the site's palette.
+    for index, trace in enumerate(fig.data):
+        if not team_chart and key != 'cumulative-points':
+            group, slot = divmod(index, len(palette))
+            colour = palette[slot]
+            trace.marker.color = colour
+            if trace.type == 'scatter':
+                trace.line.color = colour
+                trace.line.dash = ['solid', 'dash', 'dot', 'dashdot'][group % 4]
+            elif group:
+                trace.marker.pattern.shape = ['/', 'x', '.'][(group - 1) % 3]
+        if trace.type == 'scatter':
+            trace.line.width = 2.5
+            trace.marker.update(size=6, line=dict(color=paper if dark else muted, width=0.8))
+        elif team_chart and not dark:
+            trace.marker.line.update(color='rgba(10,12,21,0.42)', width=0.75)
+
+    fig.update_layout(
+        template='none', paper_bgcolor=paper, plot_bgcolor=paper,
+        font=dict(family=font, color=ink, size=13),
+        title=dict(font=dict(size=17, weight=600), x=0, xanchor='left'),
+        margin=dict(l=4, r=8, t=48 if fig.layout.title.text else 12, b=8),
+        showlegend=not team_chart, legend_title_text='',
+        legend=dict(orientation='h', y=-0.26, x=0, font=dict(size=12), maxheight=0.34),
+        hoverlabel=dict(bgcolor=paper, bordercolor=rule, font=dict(family=font, color=ink, size=14)),
+        modebar=dict(bgcolor='rgba(0,0,0,0)', color=muted, activecolor=palette[0]),
+        bargap=0.27, barcornerradius=3,
+    )
+    labels = {'team': 'Constructor', 'driver': 'Driver', 'round': 'Race round',
+              'code': 'Driver', 'points': 'Points', 'positions_gained': 'Positions gained',
+              'LapNumber': 'Lap number'}
+    horizontal = bool(fig.data) and fig.data[0].orientation == 'h'
+    for axis, grid in [(fig.layout.xaxis, horizontal), (fig.layout.yaxis, not horizontal)]:
+        axis.update(title_text=labels.get(axis.title.text, axis.title.text), automargin=True,
+                    color=muted, title_font_size=13, title_standoff=10, tickfont_size=12,
+                    showgrid=grid, gridcolor=rule, zeroline=grid, zerolinecolor=rule)
+    if key == 'cumulative-points' and fig.data:
+        rounds = max(len(trace.x) for trace in fig.data)
+        fig.update_xaxes(tickmode='linear', dtick=1 if rounds <= 10 else 2, tick0=1)
+    st.plotly_chart(fig, width='stretch', theme=None, key=key, config={'displaylogo': False})
+
+
+def table(frame):
+    labels = {
+        'team': 'Constructor', 'driver_id': 'Driver ID', 'qualifying_position': 'Qualifying position',
+        'higher_classified_finish': 'Higher finish', 'driver_a': 'Driver A', 'driver_b': 'Driver B',
+        'finish_a': 'Finish A', 'finish_b': 'Finish B',
+        'median_lap_seconds': st.column_config.NumberColumn('Median lap (s)', format='%.3f'),
+        'share_pct': st.column_config.NumberColumn('Share of team points (%)', format='%.1f'),
+    }
+    columns = {name: labels.get(name, name.replace('_', ' ').capitalize()) for name in frame}
+    st.dataframe(frame, column_config=columns, hide_index=True, width='stretch')
 
 
 def export(frame, name):
@@ -69,14 +120,15 @@ def choose_session(schedule, key):
     rounds = weekends['round'].tolist()
     started = eligible_sessions(schedule)
     latest_round = int(started.iloc[-1]['round']) if not started.empty else rounds[0]
-    selected_round = st.selectbox('Weekend', rounds, index=rounds.index(latest_round),
+    weekend, session = st.columns(2)
+    selected_round = weekend.selectbox('Weekend', rounds, index=rounds.index(latest_round),
         format_func=lambda value: f'{value} · {labels[value]}', key=f'{key}-round')
     sessions = schedule[schedule['round'].eq(selected_round)].sort_values('session_utc')
     codes = sessions['code'].tolist()
     past = eligible_sessions(sessions)
     default_code = past.iloc[-1]['code'] if not past.empty else codes[0]
     names = dict(zip(sessions['code'], sessions['session']))
-    code = st.selectbox('Session', codes, index=codes.index(default_code),
+    code = session.selectbox('Session', codes, index=codes.index(default_code),
         format_func=lambda value: names[value], key=f'{key}-session')
     row = sessions[sessions['code'].eq(code)].iloc[0]
     has_started = not eligible_sessions(sessions[sessions['code'].eq(code)]).empty
@@ -189,7 +241,6 @@ def session_results(analysis, teams, scope, season=None):
 
 @st.fragment(run_every='15m')
 def app():
-    st.title('F1 Race Lab')
     try:
         season = season_data(_refresh=st.session_state.pop('season_refresh_requested', False))
         st.session_state['last_championship'] = season
@@ -260,9 +311,9 @@ def app():
                 st.caption(f'{next_session["race"]} · {next_session["session_utc"].strftime("%a %d %b, %H:%M UTC")}')
         with st.expander('2026 calendar'):
             if season is not None:
-                st.dataframe(season['calendar'], hide_index=True, width='stretch')
+                table(season['calendar'])
             elif not schedule.empty:
-                st.dataframe(schedule[['round', 'race', 'location']].drop_duplicates(), hide_index=True, width='stretch')
+                table(schedule[['round', 'race', 'location']].drop_duplicates())
         st.divider()
         st.markdown('[Official standings](https://www.formula1.com/en/results/2026/team)')
         st.markdown('[Results API](https://api.jolpi.ca/ergast/f1/2026/)')
@@ -275,19 +326,22 @@ def app():
         source_times = [source['retrieved_utc'] for name, source in season['sources'].items()
                         if name != 'qualifying' and source.get('retrieved_utc')]
         source_time = min(pd.Timestamp(value) for value in source_times).tz_convert('UTC').strftime('%Y-%m-%d %H:%M')
-        st.caption(f'2026 • {gp["round"].nunique()} completed Grands Prix • source retrieved {source_time} UTC')
         checks = season['reconciliation']
         if checks.difference.abs().gt(0.001).any() or season['driver_checks'].difference.abs().gt(0.001).any():
             st.warning('Some points do not reconcile with official standings. Inspect Sources before drawing conclusions.')
         latest_race = gp[gp['round'].eq(season['round'])]
         winner = latest_race.loc[latest_race.position.eq(1)].iloc[0]
-        st.markdown(f'### Latest result · {winner.race}')
-        st.caption(f'{winner.date} · Winner: {winner.driver} · {winner.team}')
-        cards = st.columns(4)
-        cards[0].metric('Constructors in view', len(teams))
-        cards[1].metric('Drivers with results', selected.driver_id.nunique())
-        cards[2].metric('Championship points', f'{selected.points.sum():,.0f}')
-        cards[3].metric('Grand Prix podiums', int(selected_gp.position.le(3).sum()))
+        with st.container(key='race_snapshot'):
+            result, context = st.columns([1.3, 1], vertical_alignment='center')
+            result.subheader(f'Latest result · {winner.race}', anchor=False)
+            result.caption(f'{winner.date} · Winner: {winner.driver} · {winner.team}')
+            context.caption(f'2026 · {gp["round"].nunique()} completed Grands Prix · source retrieved {source_time} UTC')
+        with st.container(key='race_metrics'):
+            cards = st.columns(4)
+            cards[0].metric('Championship points', f'{selected.points.sum():,.0f}')
+            cards[1].metric('Grand Prix podiums', int(selected_gp.position.le(3).sum()))
+            cards[2].metric('Drivers with results', selected.driver_id.nunique())
+            cards[3].metric('Constructors in view', len(teams))
     sessions_tab, races, overview, teammates, pace, replay, sources = st.tabs(
         ['Weekend sessions', 'Grand Prix results', 'Season overview', 'Teammates', 'Lap analysis', 'Animated replay', 'Sources'],
         default='Season overview' if HOSTED else None)
@@ -326,7 +380,9 @@ def app():
             constructors = season['teams'][season['teams'].team.isin(teams)]
             with c1:
                 st.subheader('Constructor championship')
-                chart(px.bar(constructors, x='team', y='points', color='team', color_discrete_map=COLORS), 'constructor-points')
+                chart(px.bar(constructors.sort_values('points'), x='points', y='team', color='team',
+                             orientation='h', color_discrete_map=COLORS,
+                             labels={'team': 'Constructor', 'points': 'Points'}), 'constructor-points')
             with c2:
                 st.subheader('How the championship evolved')
                 cumulative = cumulative_points(results, 'team')
@@ -336,7 +392,7 @@ def app():
             drivers = season['drivers'][season['drivers'].driver_id.isin(ids)]
             chart(px.bar(drivers.sort_values('points'), x='points', y='driver', color='team', orientation='h', color_discrete_map=COLORS, height=max(420, len(drivers)*24)), 'driver-points')
             st.caption('Driver championship points include all their teams. Constructor totals are points earned for that team.')
-            st.dataframe(drivers[['rank', 'driver', 'team', 'points', 'wins']], hide_index=True, width='stretch')
+            table(drivers[['rank', 'driver', 'team', 'points', 'wins']])
             export(drivers, 'driver_standings')
     races_list = gp[['round', 'race']].drop_duplicates().sort_values('round')
     race_names = dict(zip(races_list['round'], races_list.race))
@@ -357,7 +413,7 @@ def app():
             st.caption('Grid − finishing position. Pit-lane starts have no gain value. Classified finish includes retirements.')
             q = qualifying[qualifying['round'].eq(round_number)][['driver_id', 'position', 'Q1', 'Q2', 'Q3']].rename(columns={'position': 'qualifying_position'})
             detail = race.drop(columns=['Q1','Q2','Q3']).merge(q, on='driver_id', how='left')
-            st.dataframe(detail[['driver','team','grid','position','status','points','qualifying_position','Q1','Q2','Q3']], hide_index=True, width='stretch')
+            table(detail[['driver','team','grid','position','status','points','qualifying_position','Q1','Q2','Q3']])
             export(detail, f'round_{round_number}_results')
     with teammates:
         if season is None:
@@ -367,7 +423,7 @@ def app():
             contributions = selected.groupby(['team', 'driver'], as_index=False).points.sum()
             contributions['share_pct'] = contributions.points / contributions.groupby('team').points.transform('sum').replace(0, float('nan')) * 100
             chart(px.bar(contributions, x='team', y='points', color='driver', title='Points earned for each constructor'), 'contribution')
-            st.dataframe(contributions.rename(columns={'share_pct':'Share of team points (%)'}), hide_index=True, width='stretch')
+            table(contributions)
             team = st.selectbox('Inspect teammates', teams, key='teammate-team')
             tgp = gp[gp.team.eq(team)]
             comparisons = []
@@ -382,7 +438,7 @@ def app():
             head_to_head = pd.DataFrame(comparisons)
             st.caption('Higher classified finish is a results comparison. Reliability, penalties and strategy can affect it.')
             if not head_to_head.empty:
-                st.dataframe(head_to_head, hide_index=True, width='stretch')
+                table(head_to_head)
                 export(head_to_head, 'teammate_comparison')
     with pace:
         st.subheader('Lap timing and tyre stints')
@@ -426,9 +482,10 @@ def app():
                     st.info('No clean laps are available for this session and comparison scope.')
                 else:
                     available = sorted(laps.Driver.dropna().unique())
-                    codes = st.multiselect('Drivers on lap charts', available, default=available[:4])
+                    drivers, tyres = st.columns(2)
+                    codes = drivers.multiselect('Drivers on lap charts', available, default=available[:4])
                     tyre_options = sorted(laps.Compound.dropna().unique())
-                    compounds = st.multiselect('Tyre compounds', tyre_options, default=tyre_options)
+                    compounds = tyres.multiselect('Tyre compounds', tyre_options, default=tyre_options)
                     view = laps[laps.Driver.isin(codes) & laps.Compound.isin(compounds)]
                     if not view.empty:
                         chart(px.line(view.sort_values('LapNumber'), x='LapNumber', y='lap_seconds', color='Driver', markers=True,
@@ -437,7 +494,7 @@ def app():
                             median_lap_seconds=('lap_seconds', 'median'), included_laps=('lap_seconds', 'size'))
                         chart(px.bar(summary, x='Driver', y='median_lap_seconds', color='Compound', barmode='group',
                             hover_data=['included_laps'], labels={'median_lap_seconds': 'Median lap time (s)'}), 'median-pace')
-                        st.dataframe(summary, hide_index=True, width='stretch')
+                        table(summary)
                         export(view, f'round_{lap_round}_{lap_code}_clean_laps')
                     else:
                         st.info('No laps match the selected drivers and tyres.')
@@ -466,7 +523,8 @@ def app():
                                        if shown_teams is None or driver['team'] in shown_teams]
                     if visible_drivers:
                         source_caption(payload['metadata'], 'OpenF1')
-                        st.iframe(replay_html(payload, shown_teams), height='content', alt='Animated session replay')
+                        player = replay_html(payload, shown_teams, theme=studio.current_theme())
+                        st.iframe(player, height='content', alt='Animated session replay')
                         st.caption('Recorded car positions and telemetry. Playback follows the saved session timeline.')
                         if payload.get('unavailable'):
                             st.caption('Position data is unavailable for: ' + ', '.join(payload['unavailable']))
@@ -536,8 +594,8 @@ def app():
         st.caption('TracingInsights archives remain available during other live sessions. The publisher usually adds sessions about 30 minutes after they finish. Replay positions come from recorded lap telemetry. Gaps and classification coverage depend on the source. OpenF1 may restrict backup downloads during a live session.')
         st.caption('Session timing and classifications may be derived by FastF1. Championship point reconciliation below uses Grand Prix and Sprint results from Jolpica.')
         if season is not None:
-            st.dataframe(season['reconciliation'], hide_index=True, width='stretch')
-            st.dataframe(season['driver_checks'], hide_index=True, width='stretch')
+            table(season['reconciliation'])
+            table(season['driver_checks'])
             st.caption('Differences can reflect penalties, amendments or partial publication. Non-zero gaps remain visible.')
             for name, source in season['sources'].items():
                 st.markdown(f'**{name}** · [source]({source["url"]}) · {source["retrieved_utc"]}')

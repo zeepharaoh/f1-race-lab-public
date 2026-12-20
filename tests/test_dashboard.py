@@ -696,3 +696,25 @@ def test_historical_coverage_notice_keeps_championship_visible(dashboard, monkey
     assert not app.exception
     assert any(item.value == notice for item in app.warning)
     assert any(metric.label == 'Championship points' and metric.value == '88' for metric in app.metric)
+
+
+def test_dashboard_chart_themes_keep_constructor_colours_and_points(dashboard):
+    app, _ = dashboard
+    for theme, paper, ink, blue in [('light', '#ffffff', '#0a0c15', '#244aff'),
+                                    ('dark', '#070911', '#f6f7ff', '#8cafff')]:
+        app.session_state['_studio_mode'] = theme
+        app.run()
+        assert not app.exception
+        charts = {item.proto.id.split('-', 2)[-1]: json.loads(item.proto.spec)
+                  for item in app.get('plotly_chart')}
+        assert charts['contribution']['data'][0]['marker']['color'] == blue
+        constructor = charts['constructor-points']
+        assert {trace['name']: trace['marker']['color'] for trace in constructor['data']} == {
+            team: data.COLORS[team] for team in ['Mercedes', 'McLaren', 'Ferrari']
+        }
+        for spec in charts.values():
+            layout = spec['layout']
+            assert layout['plot_bgcolor'] == layout['paper_bgcolor'] == paper
+            assert layout['font']['color'] == ink
+            assert layout['font']['family'].startswith('DM Sans')
+        assert any(metric.label == 'Championship points' and metric.value == '88' for metric in app.metric)

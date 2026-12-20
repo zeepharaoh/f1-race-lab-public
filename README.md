@@ -4,6 +4,8 @@ A Python dashboard for the full 2026 Formula 1 season and each race weekend, wit
 
 ## Online dashboard
 
+The dashboard follows your device colour scheme. Open the menu in the top right and choose Light, Dark or System to change it. The race replay follows the same setting. Team colours and flag signals retain their racing meanings.
+
 Open [F1 Race Lab online](https://f1racelab.streamlit.app/) in a browser with no installation or account. It opens on **Season overview**.
 
 1. Use **Weekend sessions** to choose a weekend and session, then click **Load session data**.

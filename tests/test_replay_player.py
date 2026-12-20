@@ -60,6 +60,15 @@ def test_scope_keeps_recorded_values_and_does_not_mutate_cached_payload(payload)
     assert ReplayDocument(replay_html(payload, [])).payload['visible_codes'] == []
 
 
+@pytest.mark.parametrize('theme', ['light', 'dark'])
+def test_replay_uses_the_dashboard_theme_and_local_font(payload, theme):
+    html = replay_html(payload, theme=theme)
+    assert f'data-theme="{theme}"' in html
+    assert 'data:font/woff2;base64,d09GMg' in html
+    assert '__REPLAY_' not in html
+    assert ReplayDocument(html).payload['cars'] == payload['cars']
+
+
 @pytest.mark.parametrize('invalid', [float('nan'), float('inf'), float('-inf')])
 def test_nonfinite_recorded_values_cannot_be_embedded_as_invalid_json(payload, invalid):
     payload['cars']['NOR']['x'][0] = invalid
