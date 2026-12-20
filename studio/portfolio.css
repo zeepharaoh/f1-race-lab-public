@@ -100,3 +100,9 @@
   .st-key-race_metrics [data-testid="stHorizontalBlock"] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem}
   .st-key-race_metrics [data-testid="stColumn"] {width:100%;min-width:0}
 }
+[data-testid="stMain"] button[data-testid="stBaseButton-primary"]:enabled {
+  background:var(--studio-text);color:var(--studio-paper);border-color:transparent
+}
+[data-testid="stMain"] button[data-testid="stBaseButton-primary"]:enabled:hover {
+  background:#244aff;color:white
+}
