@@ -395,6 +395,40 @@ def replay_data(app):
     return json.loads(match.group(1))
 
 
+def test_singapore_link_works_without_season_download(monkeypatch):
+    def offline(*args, **kwargs):
+        pytest.fail('A direct replay must not need the season API')
+
+    st.cache_data.clear()
+    monkeypatch.setattr(data, 'load_season', offline)
+    entrypoint = Path(__file__).resolve().parents[1] / 'online.py'
+    app = AppTest.from_file(str(entrypoint), default_timeout=20)
+    app.query_params['replay'] = 'singapore'
+    app.run()
+    assert not app.exception
+    replay = replay_data(app)
+    assert replay['metadata']['event'] == 'Singapore Grand Prix'
+    assert len(replay['visible_codes']) == 22
+    assert max(row['lap'] for row in replay['race_analysis']['laps']) == 62
+    assert len(replay['race_analysis']['passes']) == 14
+
+
+def test_singapore_shortcut_switches_weekend_and_session(hosted_dashboard):
+    app, calls = hosted_dashboard
+    schedule = weekend.load_weekend_schedule(2026)
+    schedule.loc[len(schedule)] = dict(round=17, race='Singapore Grand Prix',
+        location='Marina Bay', code='R', session='Race',
+        session_utc=pd.Timestamp('2026-10-11T12:00Z'))
+    st.cache_data.clear()
+    app.selectbox(key='browser-replay-session').set_value('Q').run()
+    next(b for b in app.button if b.label == 'Watch Singapore GP').click().run()
+    assert not app.exception
+    assert app.selectbox(key='browser-replay-round').value == 17
+    assert app.selectbox(key='browser-replay-session').value == 'R'
+    assert replay_data(app)['metadata']['round'] == 17
+    assert not calls
+
+
 @pytest.mark.parametrize('code', ['FP1', 'Q', 'SQ', 'S', 'R'])
 def test_hosted_replay_embeds_selected_session_without_desktop_process(hosted_replay, monkeypatch, code):
     app, calls = hosted_replay

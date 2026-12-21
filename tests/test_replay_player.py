@@ -87,6 +87,8 @@ class Element {
   set textContent(value){this._text=String(value);this.children=[]}
   get textContent(){return this._text+this.children.map(child=>child.textContent).join('')}
   append(...children){for(const child of children){if(child.parent)child.parent.children=child.parent.children.filter(item=>item!==child);this.children.push(child);child.parent=this}}
+  prepend(...children){this.children.unshift(...children)}
+  click(){if(!this.disabled)this.handlers.click?.({target:this})}
   replaceChildren(...children){this._text='';this.children=[];this.append(...children)}
   setAttribute(name,value){this.attrs[name]=value}
   addEventListener(name,callback){this.handlers[name]=callback}
@@ -123,7 +125,8 @@ def browser_state(payload, actions=''):
     node = shutil.which('node')
     if node is None:
         pytest.skip('Node is required for browser behavior checks')
-    script = (Path(__file__).resolve().parents[1] / 'replay_player.js').read_text()
+    root = Path(__file__).resolve().parents[1]
+    script = (root / 'replay_player.js').read_text().replace('/* race charts */', (root / 'replay_charts.js').read_text())
     result = subprocess.run([node, '-e', 'const PAYLOAD=' + json.dumps(payload) + ';\n'
                              + _BROWSER_STUB + '\n' + script + '\n' + actions
                              + '\nprocess.stdout.write(JSON.stringify(state()));'],
@@ -242,3 +245,94 @@ def test_race_gap_modes_and_pit_stop_toggle_are_preserved(timing_payload):
     assert state['rows'][1]['first'] == '+4.567'
     assert state['rows'][1]['strategy'] == '2 · L14'
     assert all(row['thirdHidden'] for row in state['rows'])
+
+
+def test_timeline_distinguishes_pit_flags_safety_car_and_rewinds_feed(timing_payload):
+    timing_payload['metadata'].update(session_code='R', session='Race')
+    timing_payload['race_control'] = [
+        {'t': 460, 'flag': 'RED', 'message': 'RED FLAG'},
+        {'t': 12, 'message': 'PIT EXIT OPEN'},
+        {'t': 80, 'flag': 'YELLOW', 'message': 'YELLOW FLAG'},
+        {'t': 415, 'message': 'VSC DEPLOYED', 'category': 'SafetyCar'},
+    ]
+    timing_payload['cars']['NOR']['in_pit'] = [False, False, True, False, False, False, False]
+    browser_state(timing_payload, """
+      const assert=require('node:assert/strict');
+      const ticks = node('eventTicks').children;
+      assert.deepEqual(ticks.map(t=>t.className), ['caution','pit','safety','red-flag']);
+      assert.equal(node('previousEvent').disabled,true);
+      action('play','click');
+      ticks[2].click();
+      assert.equal(node('play').textContent,'Play');
+      assert.equal(node('seek').value,415);
+      assert.match(node('raceMessage').textContent,/VSC DEPLOYED/);
+      action('nextEvent','click');
+      assert.equal(node('seek').value,460);
+      assert.equal(node('nextEvent').disabled,true);
+      action('previousEvent','click');
+      assert.equal(node('seek').value,415);
+      action('eventJump','change','1');
+      assert.equal(node('seek').value,200);
+      assert.equal(node('pastEvents').children.length,2);
+      assert.doesNotMatch(node('pastEvents').textContent,/VSC DEPLOYED|RED FLAG/);
+      node('pastEvents').children[1].click();
+      assert.equal(node('seek').value,12);
+      action('restart','click');
+      assert.equal(node('messageCount').textContent,'· 0');
+    """)
+
+
+def test_event_navigation_respects_qualifying_windows(timing_payload):
+    timing_payload['race_control'] = [
+        {'t': 80, 'flag': 'YELLOW', 'message': 'Yellow'},
+        {'t': 250, 'flag': 'RED', 'message': 'Red'},
+    ]
+    browser_state(timing_payload, """
+      const assert = require('node:assert/strict');
+      action('sessionSegment','change','2');
+      assert.equal(node('eventTicks').children.length,1);
+      assert.equal(node('pastEvents').children[0].textContent,'No messages yet.');
+      action('nextEvent','click');
+      assert.equal(node('seek').value,250);
+      assert.equal(node('pastEvents').children.length,1);
+      action('sessionSegment','change','3');
+      assert.equal(node('events').hidden,true);
+      assert.equal(node('eventLog').hidden,true);
+    """)
+
+
+@pytest.mark.parametrize('rate', [0.125, 0.25, 1, 64])
+def test_slow_motion_keeps_one_frame_loop_and_pauses(timing_payload, rate):
+    assert f'<option value="{rate}">' in replay_html(timing_payload)
+    browser_state(timing_payload, f"""
+      const assert=require('node:assert/strict');
+      node('speed').value='{rate}';
+      assert.equal(pendingFrame,undefined);
+      action('play','click');
+      const first=pendingFrame;
+      action('play','click'); action('play','click');
+      assert.equal(pendingFrame,first);
+      pendingFrame(0);pendingFrame(200);
+      assert.equal(Number(node('seek').value),{rate}*.2);
+      action('play','click');
+      const callback=pendingFrame;pendingFrame=null;
+      callback(400);
+      assert.equal(pendingFrame,null);
+    """)
+
+
+def test_featured_replay_has_recorded_positions_and_correct_event_clocks():
+    from pathlib import Path
+    from web_replay import _cached_completed_replay
+    path = Path(__file__).resolve().parents[1] / 'studio' / 'singapore-2026.json.gz'
+    recording = _cached_completed_replay(path, 2026, 17, 'R')
+    assert recording['metadata']['archive_revision'] == '2026.297.2'
+    assert len(recording['drivers']) == 22
+    race = recording['race_analysis']
+    assert len(race['passes']) == 14
+    assert len(race['laps']) == 1237
+    norris = [row for row in race['laps'] if row['code'] == 'NOR' and 31 <= row['lap'] <= 33]
+    assert [row['position'] for row in norris] == [2, 3, 6]
+    assert norris[1]['pit_in'] < norris[2]['pit_out']
+    assert not any(event['lap'] in (32, 33) and 'NOR' in (event['driver'], event['passed'])
+                   for event in race['passes'])

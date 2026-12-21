@@ -8,6 +8,8 @@ The dashboard follows your device colour scheme. Open the menu in the top right 
 
 Open [F1 Race Lab online](https://f1racelab.streamlit.app/) in a browser with no installation or account. It opens on **Season overview**.
 
+For a quick demo, [watch the Singapore GP](https://f1racelab.streamlit.app/?replay=singapore). This version loads a saved recording without waiting for the season results or a telemetry download. Choose **Open full dashboard** to explore other sessions.
+
 1. Use **Weekend sessions** to choose a weekend and session, then click **Load session data**.
 2. Open **Lap analysis**, select the session and click **Load lap analysis**. Choose drivers and tyre compounds to compare. For qualifying, use **Qualifying part** to select all parts, Q1, Q2 or Q3 when stage labels are available.
 3. Open **Animated replay**, select the session and click **Load browser replay**. Playback runs directly in the page. Practice shows best and last valid lap times. Qualifying shows Q1, Q2 and Q3 times; use **Qualifying part** inside the replay to watch one part or return to **All qualifying**. Times follow the replay clock and appear after each lap finishes.
@@ -21,6 +23,22 @@ Each load uses one published archive version. **Refresh now** checks for a newer
 [OpenF1 historical data](https://openf1.org/docs/) is a backup when the archive is missing or unavailable. OpenF1 can restrict all public downloads during a live session, including older races. Saved sessions can still be shown with their original source dates. If neither source has usable data, the app explains this and you can retry after publication. This app plays recorded sessions and does not provide live timing.
 
 Initial replay downloads can take several minutes. Prepared replays are shared between viewers and playback then runs in the browser. Your computer does not need to stay on for colleagues to use the app.
+
+## Explore a race
+
+Under **Animated replay**, use **Watch Singapore GP** or load a recorded race or Sprint. Select an event to jump to a flag, safety car or pit visit. Use 0.125× or 0.25× speed to review a moment. Slow motion interpolates existing samples and cannot reveal missing telemetry.
+
+The position chart, tyre stints, estimated overtakes and summary follow the replay clock. Select up to three drivers, jump to a lap or use **Race end** to see the full session. Charts use completed laps, so they can be one lap behind the track display. A gap means a reading was missing.
+
+Overtakes are conservative estimates of changes in running order at lap crossings. The calculation requires comparable laps and excludes ambiguous timing, pit visits and disrupted running. It can miss passes reversed within a lap. The OpenF1 backup lacks the flags needed for this estimate.
+
+## Compare drivers
+
+In **Lap analysis**, load a session and choose drivers and tyres. **Tyre strategy** shows recorded stints. **Degradation** estimates pace change per lap of tyre age within each stint with at least five clean laps. Fuel load, traffic and weather can also change the result.
+
+**Pit comparison** compares median pace across the three laps before entry and after exit, with at least two clean laps on each side. **Consistency** ranks drivers by median absolute deviation on one compound. **Sectors** compares each driver's fastest complete clean lap on that compound with the best observed time for each sector among those laps.
+
+For **Minisectors**, choose two laps and select **Compare minisectors**. The map and bars show estimated time gaps across 25 sections using recorded positions. Select a section to inspect the split or download the CSV. This comparison needs complete archive telemetry for both laps.
 
 ## Host the dashboard
 

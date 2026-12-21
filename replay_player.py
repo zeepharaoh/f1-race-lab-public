@@ -15,6 +15,8 @@ def replay_html(payload, teams=None, *, theme='dark'):
         serialized = serialized.replace(character, escaped)
     template = (root / 'replay_player.html').read_text()
     script = (root / 'replay_player.js').read_text()
+    script = script.replace('/* race charts */', (root / 'replay_charts.js').read_text())
+    template = template.replace('/* race charts */', (root / 'replay_charts.css').read_text())
     font = b64encode((root / 'studio' / 'dm-sans.woff2').read_bytes()).decode('ascii')
     template = template.replace('__REPLAY_THEME__', 'light' if theme == 'light' else 'dark')
     template = template.replace('__REPLAY_FONT__', font)

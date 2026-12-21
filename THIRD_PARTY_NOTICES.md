@@ -24,6 +24,8 @@ Hosted timing and browser replay primarily read the public [TracingInsights 2026
 
 The application normalizes timing fields, filters clean laps, samples telemetry for browser playback and derives a replay timeline. Those transformations are this project's implementation. The original archive remains attributed to TracingInsights. These notices do not grant rights beyond those held by the data publisher or remove the underlying rights of Formula 1 and other owners.
 
+`studio/singapore-2026.json.gz` is a modified recording derived from the [TracingInsights Singapore Grand Prix race archive, release 2026.297.2](https://github.com/TracingInsights/2026/tree/2026.297.2/Singapore%20Grand%20Prix/Race), distributed under the [Apache License 2.0](licenses/TracingInsights-APACHE-2.0.txt). F1 Race Lab normalised the timing, resampled positions and telemetry at one-second intervals, and added lap crossings and estimated changes of position. Missing samples remain gaps in the recording.
+
 ## Data and trademarks
 
 Championship results and standings are obtained through the [Jolpica F1 API](https://github.com/jolpica/jolpica-f1). Local session timing and telemetry are obtained through [FastF1](https://docs.fastf1.dev/). Hosted session timing and browser replay use the TracingInsights archive first, with backup data through [OpenF1](https://openf1.org/docs/), an independent community project intended for education, research and noncommercial fan use. These software sources do not transfer ownership of the underlying Formula 1 data.

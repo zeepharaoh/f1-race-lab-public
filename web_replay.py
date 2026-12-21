@@ -1,5 +1,5 @@
 """Browser replay payloads from recorded OpenF1 timing and location feeds."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 import gzip
 import json
@@ -207,6 +207,73 @@ def _strategy(laps, stints, pit, origin, times, pit_available=True):
     return result
 
 
+def _feed_integer(value, minimum=1):
+    value = None if isinstance(value, bool) else _number(value)
+    if value is not None and value.is_integer() and value >= minimum:
+        return int(value)
+    return None
+
+
+def _openf1_crossings(groups, roster, session_key, origin, duration):
+    """Use the last recorded position at each completion, before frame sampling."""
+    crossings = []
+    for driver in roster:
+        car = driver['number']
+
+        def feed(name):
+            return [row for row in groups[name].get(car, [])
+                    if _feed_integer(row.get('driver_number')) == car
+                    and str(row.get('session_key', session_key)) == str(session_key)]
+
+        laps = feed('laps')
+        counts = Counter(_feed_integer(row.get('lap_number')) for row in laps)
+        ends = []
+        for row in laps:
+            lap = _feed_integer(row.get('lap_number'))
+            if not lap or counts[lap] != 1 or row.get('fastf1_generated') is True:
+                continue
+            start = _epoch(row.get('date_start'))
+            elapsed = _number(row.get('lap_duration'))
+            if start is None or start < origin:
+                continue
+            end = _epoch(row.get('date_end'))
+            if end is None and elapsed is not None and elapsed > 0:
+                end = start + elapsed
+            if end is not None and start < end <= origin + duration:
+                ends.append((round(end - origin, 6), lap))
+
+        # A conflicting update at the same instant leaves the order unknown.
+        order = {}
+        for stamp, row in _dated(feed('position'), origin):
+            if stamp < 0:
+                continue
+            stamp = round(stamp, 6)
+            rank = _feed_integer(row.get('position'))
+            if rank is None or rank > len(roster) or (stamp in order and order[stamp] != rank):
+                rank = None
+            order[stamp] = rank
+        ranks = _asof(sorted(order.items()), [end for end, lap in ends])
+        stints = feed('stints')
+        for (end, lap), position in zip(ends, ranks):
+            matching = [row for row in stints
+                        if (_feed_integer(row.get('lap_start')) or math.inf) <= lap
+                        <= (_feed_integer(row.get('lap_end')) or 0)]
+            stint = matching[0] if len(matching) == 1 else {}
+            compound = str(stint.get('compound', '')).upper()
+            if compound not in {'SOFT', 'MEDIUM', 'HARD', 'INTERMEDIATE', 'WET'}:
+                compound = None
+            initial = _feed_integer(stint.get('tyre_age_at_start'), 0)
+            age = initial + lap - _integer(stint['lap_start']) + 1 if initial is not None else None
+            if position is not None or compound is not None:
+                crossings.append({'code': driver['code'], 'lap': lap, 'end': round(end, 3),
+                                  'position': position, 'compound': compound, 'age': age,
+                                  'stint': _feed_integer(stint.get('stint_number')),
+                                  'pit_in': None, 'pit_out': None})
+    crossings.sort(key=lambda row: (row['end'], row['code']))
+    # OpenF1 has no equivalent of the archive's per-lap quality and pit flags.
+    return {'laps': crossings, 'passes': [], 'pass_coverage': False, 'coverage_start': {}}
+
+
 def build_browser_replay(session, drivers, laps, locations, *, positions=(), intervals=(),
                          stints=(), pit=(), car_data=None, weather=(), race_control=(),
                          sample_seconds=1.0, max_frames=12000, warnings=(), pit_available=True):
@@ -318,10 +385,15 @@ def build_browser_replay(session, drivers, laps, locations, *, positions=(), int
     def dated_output(rows):
         return [{**{key: value for key, value in row.items() if key not in ('date', 'meeting_key', 'session_key')},
                  't': round(stamp, 3)} for stamp, row in _dated(rows, origin) if 0 <= stamp <= duration]
-    return {'metadata': metadata, 'track': track, 'drivers': roster, 'times': times.tolist(),
-            'cars': cars, 'weather': dated_output(weather), 'race_control': dated_output(race_control),
-            'unavailable': unavailable,
-            'lap_timing': openf1_lap_timing(laps, roster, origin, duration, metadata['session_code'])}
+    payload = {'metadata': metadata, 'track': track, 'drivers': roster, 'times': times.tolist(),
+               'cars': cars, 'weather': dated_output(weather), 'race_control': dated_output(race_control),
+               'unavailable': unavailable,
+               'lap_timing': openf1_lap_timing(laps, roster, origin, duration, metadata['session_code'])}
+    if race and metadata['session_key'] is not None:
+        payload['race_analysis'] = _openf1_crossings(groups, roster, metadata['session_key'], origin, duration)
+        metadata['position_definition'] = ('The timing tower follows recorded OpenF1 updates. '
+                                           'Lap charts use the last position reported by each lap end.')
+    return payload
 
 
 def _finite_json_number(value):

@@ -39,6 +39,32 @@ def browser_replay(round_number, session_code, refresh=False):
 
 
 @st.cache_resource
+def featured_replay():
+    # This shared, read-only snapshot avoids a thousand requests on a first visit.
+    from web_replay import _cached_completed_replay
+    return _cached_completed_replay(studio.STUDIO / 'singapore-2026.json.gz', 2026, 17, 'R')
+
+
+def select_singapore():
+    st.session_state['browser-replay-round'] = 17
+    st.session_state['browser-replay-session'] = 'R'
+    st.session_state.pop('browser_replay', None)
+
+
+def show_replay(payload, teams):
+    from replay_player import replay_html
+    if not any(teams is None or driver['team'] in teams for driver in payload['drivers']):
+        st.info('No replay drivers match the comparison scope.')
+        return
+    source_caption(payload['metadata'], 'OpenF1')
+    player = replay_html(payload, teams, theme=studio.current_theme())
+    st.iframe(player, height='content', alt='Animated session replay')
+    st.caption('Recorded car positions and telemetry. Playback follows the saved session timeline.')
+    if payload.get('unavailable'):
+        st.caption('Position data is unavailable for: ' + ', '.join(payload['unavailable']))
+
+
+@st.cache_resource
 def hosted_refresh_gate():
     from hosting import RefreshGate
     return RefreshGate(interval=60)
@@ -57,7 +83,7 @@ def chart(fig, key):
                          'session-points', 'session-practice-gap', 'session-practice-laps')
     # Preserve constructor colours. Timing comparisons use the site's palette.
     for index, trace in enumerate(fig.data):
-        if not team_chart and key != 'cumulative-points':
+        if not team_chart and key != 'cumulative-points' and not key.endswith('-tyre-map'):
             group, slot = divmod(index, len(palette))
             colour = palette[slot]
             trace.marker.color = colour
@@ -441,7 +467,8 @@ def app():
                 table(head_to_head)
                 export(head_to_head, 'teammate_comparison')
     with pace:
-        st.subheader('Lap timing and tyre stints')
+        st.subheader('Lap timing and strategy')
+        st.caption('Compare tyre stints, pit visits, consistency and sector times. Choose two clean laps to see where each driver gained time across 25 minisectors.')
         st.caption('Clean timed laps excluding pit laps, reported deletions and caution periods where source flags are available. Medians reflect fuel, tyres and traffic; they are not adjusted car performance.')
         if schedule.empty:
             st.warning('The weekend schedule is unavailable. Use Refresh now to retry.')
@@ -488,6 +515,12 @@ def app():
                     compounds = tyres.multiselect('Tyre compounds', tyre_options, default=tyre_options)
                     view = laps[laps.Driver.isin(codes) & laps.Compound.isin(compounds)]
                     if not view.empty:
+                        from race_analytics import render_analytics
+                        from minisectors import render_minisectors
+                        prefix = f'pace-{lap_round}-{lap_code}'
+                        render_analytics(view, loaded[1].get('laps'), lap_code, chart, table, export, prefix)
+                        render_minisectors(view, metadata, prefix)
+                        st.subheader('Lap times')
                         chart(px.line(view.sort_values('LapNumber'), x='LapNumber', y='lap_seconds', color='Driver', markers=True,
                             labels={'lap_seconds': 'Lap time (s)'}, hover_data=['Compound', 'TyreLife', 'Stint']), 'laps')
                         summary = view.groupby(['Driver', 'Compound'], as_index=False).agg(
@@ -501,35 +534,37 @@ def app():
     with replay:
         st.subheader('Animated session replay')
         if HOSTED:
+            st.caption('Follow positions, tyre stints and estimated overtakes as the race unfolds. Select a flag or pit marker to jump to that moment.')
+            shown_teams = None if scope == 'All teams' else teams
             if schedule.empty:
                 st.warning('The weekend schedule is unavailable. Use Refresh now to retry.')
+                if st.button('Watch Singapore GP', type='primary'):
+                    st.session_state['browser_replay'] = ((17, 'R'), featured_replay())
+                replay_key = (17, 'R')
             else:
                 replay_round, replay_code, replay_started = choose_session(schedule, 'browser-replay')
-                st.caption('Watch the published session archive in your browser. The first load downloads lap recordings and can take several minutes; later viewers reuse the prepared replay. This is recorded playback.')
                 replay_key = (replay_round, replay_code)
-                if st.button('Load browser replay', disabled=not replay_started, type='primary'):
+                st.caption('Watch the saved Singapore GP straight away or load a different session. New recordings can take several minutes to prepare.')
+                with st.container(horizontal=True):
+                    load = st.button('Load browser replay', disabled=not replay_started, type='primary')
+                    featured = False
+                    if ((schedule['round'] == 17) & schedule.code.eq('R') & schedule.race.eq('Singapore Grand Prix')).any():
+                        featured = st.button('Watch Singapore GP', on_click=select_singapore)
+                if featured:
+                    st.session_state['browser_replay'] = ((17, 'R'), featured_replay())
+                elif load:
                     try:
                         refresh_replay = st.session_state.pop('replay_refresh_requested', False)
                         payload = browser_replay(*replay_key, refresh=refresh_replay)
                         st.session_state['browser_replay'] = (replay_key, payload)
                     except Exception as error:
                         st.warning(f'Replay could not be loaded: {error}')
-                loaded_replay = st.session_state.get('browser_replay')
-                if loaded_replay and loaded_replay[0] == replay_key:
-                    from replay_player import replay_html
-                    payload = loaded_replay[1]
-                    shown_teams = None if scope == 'All teams' else teams
-                    visible_drivers = [driver for driver in payload['drivers']
-                                       if shown_teams is None or driver['team'] in shown_teams]
-                    if visible_drivers:
-                        source_caption(payload['metadata'], 'OpenF1')
-                        player = replay_html(payload, shown_teams, theme=studio.current_theme())
-                        st.iframe(player, height='content', alt='Animated session replay')
-                        st.caption('Recorded car positions and telemetry. Playback follows the saved session timeline.')
-                        if payload.get('unavailable'):
-                            st.caption('Position data is unavailable for: ' + ', '.join(payload['unavailable']))
-                    else:
-                        st.info('No replay drivers match the comparison scope.')
+            loaded_replay = st.session_state.get('browser_replay')
+            if loaded_replay and loaded_replay[0] == replay_key:
+                if loaded_replay[1] is None:
+                    st.info('The saved recording is unavailable. Use Load browser replay to get a new recording.')
+                else:
+                    show_replay(loaded_replay[1], shown_teams)
         elif schedule.empty:
             st.warning('The weekend schedule is unavailable. Use Refresh now to retry.')
         else:
@@ -557,7 +592,7 @@ def app():
                     picked = st.multiselect('Replay drivers', options, default=options)
                 else:
                     st.caption('Load session drivers to include the actual participants, including practice substitutes.')
-            speed = st.select_slider('Playback speed', [0.5, 1.0, 2.0, 4.0, 8.0, 16.0], value=4.0, disabled=replay_code not in ('R', 'S'))
+            speed = st.select_slider('Playback speed', [0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0], value=4.0, disabled=replay_code not in ('R', 'S'))
             if replay_code not in ('R', 'S'):
                 st.caption('Fastest-lap playback speed is controlled inside the replay window.')
             command = [sys.executable, str(ROOT / 'main.py'), '--round', str(replay_round),
@@ -601,5 +636,16 @@ def app():
                 st.markdown(f'**{name}** · [source]({source["url"]}) · {source["retrieved_utc"]}')
             export(results, 'all_race_and_sprint_results')
 
-app()
+if HOSTED and st.query_params.get('replay') == 'singapore':
+    if st.button('Open full dashboard'):
+        del st.query_params['replay']
+        st.rerun()
+    st.caption('Select a flag or pit marker to jump to an event. Choose Race end below the circuit to compare the entire field.')
+    recording = featured_replay()
+    if recording is not None:
+        show_replay(recording, None)
+    else:
+        st.info('Open the full dashboard to load a recording.')
+else:
+    app()
 st.caption('Unofficial fan project for educational and noncommercial analysis. This application is not affiliated with or endorsed by the Formula 1 companies. Formula 1 and related trademarks belong to their respective owners.')

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 
+from race_crossings import race_crossings
 from replay_strategy import StrategyTimeline
 from replay_timing import build_lap_timing, lap_validity, unavailable_timing
 from web_replay import build_browser_replay, _cached_completed_replay, _thin_records, _track
@@ -148,16 +149,47 @@ def _lap_timing(archive, rows, dated, origin, ending, code):
                            note='Unknown deletion, generated lap or pit flags are excluded from valid lap timing.')
 
 
-def _enrich_timing(payload, archive, code):
-    try:
-        rows = _rows(archive['lap_columns'])
-        dated, _, origin, ending = _clock(archive, rows)
-        if (abs(_timestamp(payload['metadata']['start_utc']).timestamp() - origin) > .002
-                or abs(_timestamp(payload['metadata']['end_utc']).timestamp() - ending) > .002):
-            return unavailable_timing('Saved replay and lap timing clocks do not match.')
-        return _lap_timing(archive, rows, dated, origin, ending, code)
-    except (ValueError, KeyError, TypeError, OverflowError):
-        return unavailable_timing()
+def _session_roster(archive, rows, year, round_number, code):
+    scheduled = archive['scheduled']
+    if (archive['year'] != year or _integer(scheduled['round']) != round_number
+            or scheduled['code'] != code):
+        raise ValueError('Archive session mismatch')
+    roster = {row['driver']: _integer(row['dn']) for row in archive['drivers']}
+    if (len(roster) != len(archive['drivers']) or len(set(roster.values())) != len(roster)
+            or any(value is None or value < 1 for value in roster.values())):
+        raise ValueError('Invalid archive driver identity')
+    identities = set()
+    for row in rows:
+        identity = (row['drv'], _integer(row.get('lap')))
+        if (identity in identities or identity[0] not in roster or identity[1] is None
+                or identity[1] < 1 or _integer(row.get('dNum')) != roster[identity[0]]):
+            raise ValueError('Invalid archive lap identity')
+        identities.add(identity)
+    return roster
+
+
+def enrich_archive_replay(payload, archive):
+    """Rebuild timing from matching session files without downloading telemetry."""
+    meta = payload['metadata']
+    code = meta['session_code']
+    fingerprint = _fingerprint(meta.get('session_fingerprint'))
+    current = _fingerprint(archive.get('session_fingerprint'))
+    same = fingerprint == current if fingerprint and current else meta['archive_revision'] == archive['revision']
+    if not same or meta['provider'] != PROVIDER or meta['event'] != archive['scheduled']['race']:
+        raise ValueError('Saved replay and archive do not match')
+    rows = _rows(archive['lap_columns'])
+    roster = _session_roster(archive, rows, meta['year'], meta['round'], code)
+    if roster != {driver['code']: driver['number'] for driver in payload['drivers']}:
+        raise ValueError('Saved replay and driver roster do not match')
+    dated, t0, origin, ending = _clock(archive, rows)
+    if (abs(_timestamp(meta['start_utc']).timestamp() - origin) > .002
+            or abs(_timestamp(meta['end_utc']).timestamp() - ending) > .002):
+        raise ValueError('Saved replay and lap timing clocks do not match')
+    enriched = dict(payload)
+    enriched['lap_timing'] = _lap_timing(archive, rows, dated, origin, ending, code)
+    if code in ('R', 'S'):
+        enriched['race_analysis'] = race_crossings(dated, t0, origin, roster)
+    return enriched
 
 
 def build_archive_replay(archive, year, round_number, session_code, *, fetch_file=None, workers=4):
@@ -175,14 +207,7 @@ def _build_archive_replay(archive, year, round_number, code, fetch_file, workers
     from archive_source import ArchiveUnavailableError
     rows = _rows(archive['lap_columns'])
     dated, t0, origin, ending = _clock(archive, rows)
-    roster = {row['driver']: int(row['dn']) for row in archive['drivers']}
-    identities = set()
-    for row in rows:
-        identity = (row['drv'], _integer(row.get('lap')))
-        if (identity in identities or identity[0] not in roster or identity[1] is None
-                or identity[1] < 1 or _integer(row.get('dNum')) != roster[identity[0]]):
-            raise ValueError('Invalid archive lap identity')
-        identities.add(identity)
+    roster = _session_roster(archive, rows, year, round_number, code)
     warnings, stamps = [], [archive['retrieved_utc']]
     feed_stamps = {'archive_metadata': archive['retrieved_utc']}
     optional = {}
@@ -286,6 +311,8 @@ def _build_archive_replay(archive, year, round_number, code, fetch_file, workers
                                    car_data=cars, weather=weather, race_control=controls, warnings=warnings,
                                    pit_available=False)
     payload['lap_timing'] = _lap_timing(archive, rows, dated, origin, ending, code)
+    if code in ('R', 'S'):
+        payload['race_analysis'] = race_crossings(dated, t0, origin, roster)
     strategy = _strategy(rows, t0, origin)
     for driver, values in payload['cars'].items():
         states = [strategy.at(driver, seconds) for seconds in payload['times']]
@@ -366,10 +393,15 @@ def load_archive_replay(year, round_number, session_code, *, refresh=False):
         else:
             unchanged = False
         if unchanged:
-            timing = _enrich_timing(cached, archive, code)
-            if cached.get('lap_timing') != timing:
-                cached['lap_timing'] = timing
-                _save_replay(path, cached)
+            try:
+                enriched = enrich_archive_replay(cached, archive)
+            except (ValueError, KeyError, TypeError, OverflowError):
+                cached.pop('race_analysis', None)
+                cached['lap_timing'] = unavailable_timing('Saved replay and archive timing do not match.')
+            else:
+                if any(cached.get(key) != enriched.get(key) for key in ('lap_timing', 'race_analysis')):
+                    _save_replay(path, enriched)
+                cached = enriched
             if not same_revision:
                 cached['metadata']['checked_archive_revision'] = archive['revision']
             if archive.get('cached_fallback'):

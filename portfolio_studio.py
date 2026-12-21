@@ -9,7 +9,7 @@ import streamlit as st
 STUDIO = Path(__file__).resolve().parent / "studio"
 ART = "race"
 TITLE = "F1 Race <span>Lab</span>"
-DESCRIPTION = "Compare drivers and teams across the 2026 season, then replay a session lap by lap."
+DESCRIPTION = "Compare race strategies, see where drivers gained time and replay the 2026 season lap by lap."
 LABEL = "Race analysis"
 STYLE = STUDIO / "portfolio.css"
 

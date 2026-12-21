@@ -112,6 +112,43 @@ canvas{display:block;width:100%;height:100%}
   .title{font-size:20px}
   .clock strong{font-size:24px}
 }
+.transport{min-width:0}
+.map{border-radius:18px;background:radial-gradient(ellipse at 42% 23%,var(--active),var(--tint) 75%);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}
+.map-flags{border-radius:4px 10px 10px 4px;box-shadow:0 6px 12px #0709110b}
+.map-caption{font-weight:550}
+.time-track{position:relative;min-width:0;flex:1}
+.time-track input{display:block;width:100%;margin:0}
+.timeline{align-items:flex-end}
+.timeline span{white-space:nowrap}
+#eventTicks{position:relative;height:22px;margin-inline:8px}
+#eventTicks:empty{height:0}
+#eventTicks button{position:absolute;bottom:0;transform:translateX(-50%);background:transparent;padding:0;width:12px;min-height:20px;border:0;border-radius:4px}
+#eventTicks button::after{display:block;margin:auto;content:"";width:4px;height:12px;background:var(--event);box-shadow:0 1px 2px #07091133;border-radius:3px}
+#eventTicks button:hover,#eventTicks button:focus-visible{z-index:2;background:var(--active)}
+#eventTicks button:hover::after,#eventTicks button:focus-visible::after{width:7px;height:18px}
+#eventTicks button.pit::after{height:7px;width:7px;border-radius:50%}
+#eventTicks button.safety::after{height:17px}
+.events{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.events label{color:var(--muted);font-size:12px}
+.events .jump{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.events .jump select{flex:1 1 11rem;min-width:0}
+.events button{line-height:1.2}
+.events .jump button{width:38px;padding:0;font-size:18px}
+.events .legend{display:flex;align-items:center;gap:7px 15px;flex-wrap:wrap}
+.events .legend span{font-size:12px;color:var(--muted)}
+.events .legend span::before{content:"";display:inline-block;background:var(--event);border-radius:50%;width:7px;height:7px;margin-right:5px}
+.pit{--event:var(--blue)}
+.safety{--event:#ff6b22}
+.caution{--event:#dca414}
+.red-flag{--event:#f14a5e}
+#eventLog{border-block:1px solid var(--line);margin-top:18px}
+#eventLog summary{padding:12px 0;font-weight:600;cursor:pointer}
+#pastEvents{max-height:210px;overflow:auto;display:grid;gap:2px}
+#pastEvents button{display:flex;gap:16px;align-items:baseline;text-align:left;border:0;border-radius:4px;padding:8px}
+#pastEvents button:hover{background:var(--tint)}
+#pastEvents time{color:var(--blue);font-family:var(--mono);font-size:12px}
+[hidden]{display:none!important}
+/* race charts */
 </style>
 </head>
 <body>
@@ -119,11 +156,45 @@ canvas{display:block;width:100%;height:100%}
  <div class="top"><div><p class="title" id="sessionTitle">Session replay</p><div class="muted" id="sessionDetail"></div></div><div class="clock"><strong id="clock">00:00</strong><span id="lapLabel">Recorded session</span></div></div>
  <div class="layout">
   <section class="map" aria-label="Recorded car positions"><canvas id="track" aria-label="Circuit and driver positions" role="img"></canvas><span class="map-caption" id="mapCaption">Recorded positions · interpolated playback</span><div class="map-empty" id="mapEmpty" hidden>No recorded car positions at this time</div><div class="map-flags" id="raceMessage" aria-live="off">Session ready</div></section>
-  <section class="transport" aria-label="Playback controls"><div class="timeline"><span id="elapsed">00:00</span><input id="seek" type="range" min="0" value="0" step="0.1" aria-label="Replay timeline"><span id="duration">00:00</span></div><div class="transport-buttons"><button class="primary" id="play" aria-label="Play replay">Play</button><button id="restart">Restart</button><button id="back" aria-label="Back 10 seconds">↶ 10s</button><button id="forward" aria-label="Forward 10 seconds">10s ↷</button><span class="secondary-label">Space to pause · arrow keys to seek</span><label>Speed <select id="speed" aria-label="Playback speed"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option><option value="8" selected>8×</option><option value="16">16×</option><option value="32">32×</option><option value="64">64×</option></select></label></div></section>
+  <section class="transport" aria-label="Playback controls">
+   <div class="timeline">
+    <span id="elapsed">00:00</span>
+    <div class="time-track">
+     <div id="eventTicks"></div>
+     <input id="seek" type="range" min="0" value="0" step="0.001" aria-label="Replay timeline">
+    </div>
+    <span id="duration">00:00</span>
+   </div>
+   <div class="transport-buttons">
+    <button class="primary" id="play" aria-label="Play replay">Play</button>
+    <button id="restart">Restart</button><button id="back" aria-label="Back 10 seconds">↶ 10s</button>
+    <button id="forward" aria-label="Forward 10 seconds">10s ↷</button>
+    <span class="secondary-label">Space to pause · arrow keys to seek</span>
+    <label>Speed <select id="speed" aria-label="Playback speed">
+     <option value="0.125">0.125×</option><option value="0.25">0.25×</option>
+     <option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option>
+     <option value="4">4×</option><option value="8" selected>8×</option>
+     <option value="16">16×</option><option value="32">32×</option><option value="64">64×</option>
+    </select></label>
+   </div>
+   <div class="events" id="events" hidden>
+    <div class="legend" id="eventLegend"></div>
+    <div class="jump">
+     <select id="eventJump" aria-label="Jump to a race event"></select>
+     <button id="previousEvent" aria-label="Previous event" title="Previous event">‹</button>
+     <button id="nextEvent" aria-label="Next event" title="Next event">›</button>
+    </div>
+   </div>
+  </section>
   <section class="board" aria-label="Timing tower"><div class="board-top"><div class="board-title"><strong id="boardTitle">Timing tower</strong><span class="muted" id="driverCount"></span></div><div class="board-controls"><select id="gapMode" aria-label="Gap display"><option value="interval">Gap ahead and behind</option><option value="leader">Gap to leader</option></select><button id="strategy" aria-pressed="false">Show pit stops</button></div><div class="segment-controls" id="segmentControls" hidden><label>Qualifying part <select id="sessionSegment" aria-label="Qualifying part"><option value="all">All qualifying</option></select></label></div><div class="timing-note" id="timingNote" hidden></div></div><div class="list"><table aria-label="Driver timing"><thead><tr><th id="positionHeading">Pos</th><th>Driver</th><th id="gapHeading">Ahead</th><th id="backHeading">Behind</th><th id="thirdTimingHeading" hidden>Q3</th><th id="strategyHeading">Tyre · age</th></tr></thead><tbody id="leaderboard"></tbody></table></div><div class="coverage" id="coverage"></div></section>
  </div>
  <div class="help"><span>Select drivers in the timing tower to compare up to three telemetry cards.</span><label><input type="checkbox" id="labels" checked> Driver labels</label></div>
  <section class="cards" id="cards" aria-label="Selected driver telemetry"></section>
+ <section id="raceCharts" aria-label="Race analysis"></section>
+ <details id="eventLog" hidden>
+  <summary>Race control <span class="muted" id="messageCount"></span></summary>
+  <div id="pastEvents"></div>
+ </details>
  <p class="note" id="sourceNote"></p>
 </main>
 <script id="replay-data" type="application/json">__REPLAY_DATA__</script>
